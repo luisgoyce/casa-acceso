@@ -48,7 +48,7 @@ jobs:
           fallos=[]
           for f in ['registro','lector','tasas','assistant','push','binance']:
               results=[]
-              for origin in ['https://somoscasa.app','https://luisgoyce.github.io']:
+              for origin in ['https://somoscasa.app','https://luisgoyce.github.io','https://somoscasa.app.example.invalid']:
                   headers='authorization,apikey,content-type,x-client-info'+(',x-region' if f=='binance' else '')
                   c=http.client.HTTPSConnection('wccskdskncojiqkhyevl.supabase.co',timeout=10)
                   c.request('OPTIONS','/functions/v1/casa-'+f,headers={'Origin':origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':headers})
@@ -56,6 +56,8 @@ jobs:
                   allow=r.getheader('Access-Control-Allow-Origin','')
                   h=r.getheader('Access-Control-Allow-Headers','').lower().replace(' ','').split(',')
                   ok=200<=r.status<300 and allow==origin and 'POST' in r.getheader('Access-Control-Allow-Methods','') and set(headers.split(','))<=set(h)
+                  if origin.endswith('.invalid'):
+                      ok=(r.status in (401,403) or 200<=r.status<300) and allow not in (origin,'*')
                   if not ok: fallos.append(f)
                   results.append(f'{origin} {r.status} permitido={allow} ok={ok}')
                   c.close()
