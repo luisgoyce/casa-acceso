@@ -1,30 +1,63 @@
-name: Validar DNS antes de publicar CASA
+name: Comprobar publicación de CASA
 on:
   push:
     branches: [validar-dns]
     paths: ['.github/workflows/validar-dns.yml']
 permissions: {}
 jobs:
-  propagacion:
+  validar:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
-      - name: Comprobar los servidores de nombres y el estado de los registros web y de correo
+      - name: DNS de Namecheap, Google y Cloudflare
         run: |
           set -eu
-          ns=$(dig +short NS somoscasa.app)
-          test -n "$ns"
-          estado=0
-          for servidor in $ns 1.1.1.1 8.8.8.8; do
-            echo "$servidor"
-            for registro in "app.somoscasa.app CNAME" "www.somoscasa.app CNAME" "somoscasa.app A" "somoscasa.app AAAA" "somoscasa.app MX"; do
-              salida=$(dig "@$servidor" +timeout=3 +tries=1 +noall +comments +answer $registro)
-              echo "$registro"
-              datos=$(awk '$1 !~ /^;/ && NF {print $4,$5,$6}' <<< "$salida" | tr -cd 'a-zA-Z0-9. -')
-              echo "::notice::$servidor $registro = ${datos:-sin registro}"
-              grep -Eq 'status: (NOERROR|NXDOMAIN)' <<< "$salida" || estado=1
-              if [[ $registro == "app.somoscasa.app CNAME" ]] && grep -qE '[[:space:]]CNAME[[:space:]]' <<< "$salida"; then estado=1; fi
-              if [[ $registro == "somoscasa.app MX" ]] && ! grep -iq 'smtp.google.com' <<< "$salida"; then estado=1; fi
-            done
+          esperado="185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153"
+          for ns in dns1.registrar-servers.com dns2.registrar-servers.com 8.8.8.8 1.1.1.1; do
+            a=$(dig @"$ns" +short somoscasa.app A | sort | xargs)
+            mx=$(dig @"$ns" +short somoscasa.app MX | xargs)
+            echo "::notice::$ns A=$a MX=$mx"
+            [[ "$a" = "$esperado" && "$mx" = "1 smtp.google.com." ]] || fallo=1
           done
-          exit "$estado"
+          exit ${fallo:-0}
+      - name: Certificado y versión sin redirección
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import ssl,http.client,hashlib
+          c=http.client.HTTPSConnection('somoscasa.app',timeout=10)
+          try: c.connect()
+          except Exception as e:
+              print('::error::',e)
+              raise
+          cert=c.sock.getpeercert()
+          print('::notice::TLS',cert['subjectAltName'],cert['issuer'],cert['notAfter'])
+          for path,sha in [('/','9f17dad1750e47f239f91a8543de16f92446f4cac67f2a49a9223942799fc275'),('/version.json','becb882a01adc4c2979adda7d0e7dd776f63c92eb3c257931d38ece233ed67be')]:
+              c.request('GET',path)
+              r=c.getresponse()
+              ok=hashlib.sha256(r.read()).hexdigest()==sha
+              print('::notice::',path,r.status,'hash coincide',ok)
+              assert r.status==200 and ok
+          PY
+      - name: CORS de funciones de CASA con OPTIONS sin credenciales
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import http.client
+          fallos=[]
+          for f in ['registro','lector','tasas','assistant','push','binance']:
+              results=[]
+              for origin in ['https://somoscasa.app','https://luisgoyce.github.io']:
+                  headers='authorization,apikey,content-type,x-client-info'+(',x-region' if f=='binance' else '')
+                  c=http.client.HTTPSConnection('wccskdskncojiqkhyevl.supabase.co',timeout=10)
+                  c.request('OPTIONS','/functions/v1/casa-'+f,headers={'Origin':origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':headers})
+                  r=c.getresponse()
+                  allow=r.getheader('Access-Control-Allow-Origin','')
+                  h=r.getheader('Access-Control-Allow-Headers','').lower().replace(' ','').split(',')
+                  ok=200<=r.status<300 and allow==origin and 'POST' in r.getheader('Access-Control-Allow-Methods','') and set(headers.split(','))<=set(h)
+                  if not ok: fallos.append(f)
+                  results.append(f'{origin} {r.status} permitido={allow} ok={ok}')
+                  c.close()
+              print('::notice::casa-'+f,' | '.join(results))
+          assert not fallos
+          PY
