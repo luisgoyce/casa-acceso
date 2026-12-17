@@ -19,6 +19,7 @@ jobs:
             echo "::notice::$ns A=$a MX=$mx"
             [[ "$a" = "$esperado" && "$mx" = "1 smtp.google.com." ]] || fallo=1
           done
+          echo "::notice::CAA $(dig +short somoscasa.app CAA) IPv6 $(dig +short somoscasa.app AAAA) www $(dig +short www.somoscasa.app A)"
           exit ${fallo:-0}
       - name: Certificado y versión sin redirección
         if: always()
@@ -32,7 +33,7 @@ jobs:
               raise
           cert=c.sock.getpeercert()
           print('::notice::TLS',cert['subjectAltName'],cert['issuer'],cert['notAfter'])
-          for path,sha in [('/','9f17dad1750e47f239f91a8543de16f92446f4cac67f2a49a9223942799fc275'),('/version.json','becb882a01adc4c2979adda7d0e7dd776f63c92eb3c257931d38ece233ed67be')]:
+          for path,sha in [('/','9e6bb3e9689497cf6abf466839f2fd6088ada5edb3d71265a4d5ab591052d648'),('/version.json','fdb46be7e805d0520bf6205ac84d873fd8fd6a34e8a1d1ab3bf6a191ae9b2204')]:
               c.request('GET',path)
               r=c.getresponse()
               ok=hashlib.sha256(r.read()).hexdigest()==sha
