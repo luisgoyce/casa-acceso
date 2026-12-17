@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>CASA</title>
+<script>
+const destino = new URL('https://luisgoyce.github.io/nuestra-casa-web/');
+const secciones = ['#inicio','#gastos','#presupuesto','#ahorros','#inversiones','#patrimonio','#deudas'];
+if (secciones.includes(location.hash)) destino.hash = location.hash;
+const codigo = new URLSearchParams(location.search).getAll('unirse');
+if (codigo.length === 1 && /^[a-z0-9]{4}-[a-z0-9]{2,4}$/i.test(codigo[0])) destino.searchParams.set('unirse', codigo[0].toUpperCase());
+location.replace(destino.href);
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=https://luisgoyce.github.io/nuestra-casa-web/"></noscript>
+<style>body{margin:0;background:#1d1e1b;color:#fffdf8;font:18px system-ui;display:grid;place-items:center;min-height:100vh}a{color:#e5ff62}</style>
+</head>
+<body><a href="https://luisgoyce.github.io/nuestra-casa-web/" rel="noreferrer">Entrar a CASA</a></body>
+</html>
