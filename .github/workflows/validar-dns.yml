@@ -20,7 +20,8 @@ jobs:
             for registro in "app.somoscasa.app CNAME" "www.somoscasa.app CNAME" "somoscasa.app A" "somoscasa.app AAAA" "somoscasa.app MX"; do
               salida=$(dig "@$servidor" +timeout=3 +tries=1 +noall +comments +answer $registro)
               echo "$registro"
-              echo "$salida"
+              datos=$(awk '$1 !~ /^;/ && NF {print $4,$5,$6}' <<< "$salida" | tr -cd 'a-zA-Z0-9. -')
+              echo "::notice::$servidor $registro = ${datos:-sin registro}"
               grep -Eq 'status: (NOERROR|NXDOMAIN)' <<< "$salida" || estado=1
               if [[ $registro == "app.somoscasa.app CNAME" ]] && grep -qE '[[:space:]]CNAME[[:space:]]' <<< "$salida"; then estado=1; fi
               if [[ $registro == "somoscasa.app MX" ]] && ! grep -iq 'smtp.google.com' <<< "$salida"; then estado=1; fi
